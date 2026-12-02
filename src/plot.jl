@@ -110,7 +110,7 @@ julia> import GLMakie; backend(:GLMakie)
 GLMakie
 ```
 """
-backend()::Union{Module,Missing} = Mk.current_backend()
+backend() = Mk.current_backend() # -> Union{Module,Missing}
 backend(bcknd::Symbol)::Module = init_backend(Val(bcknd))
 
 const dlevels = [400(range(0, 400, 20) ./ 400).^2; 450]
@@ -132,7 +132,7 @@ get_levels(::Val{false}, ::Val{true}, data::Matrix{Float64})::Tuple{Vector{Float
 
 function contourf_tiles(
     t::Vector{T},
-    x::Vec,
+    x::Vector,
     layout::Layout{Matrix{Float64}},
     fig::Union{Mk.Figure,Mk.GridPosition};
     xlim::Union{NTuple{2,Real},Nothing}=nothing,
@@ -173,10 +173,10 @@ function contourf_tiles(
     return fig
 end # function contourf_tiles
 
-matricify(vecvec::Vector{Vec})::Matrix{Float64} = permutedims(reduce(hcat, vecvec))
+matricify(vecvec::Vector{<:Vector})::Matrix{Float64} = permutedims(reduce(hcat, vecvec))
 
 function limit_size(
-    xs::Vec, ts::Vector{<:Real},
+    xs::Vector, ts::Vector{<:Real},
     xsizelim::Int=1000, tsizelim::Int=1000,
     xrange::NTuple{2,Real}=extrema(xs), trange::NTuple{2,Real}=extrema(ts)
 )::NTuple{2,Vector{Int}}

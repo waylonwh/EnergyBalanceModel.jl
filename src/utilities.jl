@@ -55,7 +55,7 @@ end # struct Progress
 macro persistent(exprs...) # -> Expr
     # syntax tree operations
     findexpr(_, ::Symbol)::Nothing = nothing
-    function findexpr(expr::Expr, head::Symbol)::Union{Expr,Nothing}
+    function findexpr(expr::Expr, head::Symbol) # -> Union{Expr,Nothing}
         if expr.head === head
             return expr
         elseif isempty(expr.args)
@@ -69,8 +69,9 @@ macro persistent(exprs...) # -> Expr
         end # if ==
     end # function findexpr
     sign2call(expr::Symbol)::Symbol = expr
-    sign2call(expr::Expr)::Union{Symbol,Expr} = (expr.head===:(::) || expr.head===:kw) ?
-        sign2call(expr.args[1]) : Expr(expr.head, map(sign2call, expr.args)...)
+    sign2call(expr::Expr) = # -> Union{Symbol,Expr}
+        (expr.head===:(::) || expr.head===:kw) ?
+            sign2call(expr.args[1]) : Expr(expr.head, map(sign2call, expr.args)...)
     # find function definition
     funcdef = exprs[end]
     funcnode = findexpr(funcdef, :function)
@@ -206,13 +207,13 @@ function update!(prog::Progress, current::Int=prog.current+1; feedargs::Tuple=()
     return nothing
 end # function update!
 
-iobuffer(io::IO; sizemodifier::NTuple{2,Int}=(0, 0))::IOContext = IOContext(
+iobuffer(io::IO; sizemodifier::NTuple{2,Int}=(0, 0)) = IOContext( # -> IOContext
     IOBuffer(),
     :limit => true,
     :displaysize => displaysize(io) .+ sizemodifier,
     :compact => true,
     :color => true
-)
+) # IOContext
 
 # mean across vectors
 @inline function crossmean(vecvec::Vector{<:Vector}) # -> Vector{Number}
@@ -228,6 +229,6 @@ end # function crossmean
 end # function condset!
 
 # replace entries with zeros in ref with zeros in place in v
-@inline (zeroref!(v::Vector{T}, ref::Vector{T})::Vector{T}) where T = condset!(v, zero(T), iszero, ref)
+@inline (zeroref!(v::Vector{T}, ref::Vector)::Vector{T}) where T = condset!(v, zero(T), iszero, ref)
 
 end # module Utilities

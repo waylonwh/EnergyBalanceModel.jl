@@ -7,14 +7,12 @@ import Integrals as Intgr, InteractiveUtils as IU, SparseArrays as SA, Statistic
 export AbstractModel, ClassicModel, MIZModel, ModelDiff, WIModel
 export AttenuationModel, DampedMassAttenuation, EmpiricalAttenuation, ViscousAttenuation
 export AbstractSolver, ActiveSetSolver, GhostLayerSolver, NonlinearSolver
-export Collection, EBMProblem, Forcing, Solutions, SpaceTime, Vec
+export Collection, EBMProblem, Forcing, Solutions, SpaceTime
 export Spectrum, bretschneider, monochromatic
 export default_parameters, default_parval
 export get_diffop
 export hemispheric_mean, ice_area
 export create_storages, integrate, soldiff, solve
-
-const Vec = Vector{Float64} # TODO deprecated; to be removed
 
 """
     AbstractComponent
@@ -315,11 +313,11 @@ SpaceTime{sin} with:
 struct SpaceTime{F}
     nx::Int # number of evenly spaced latitudinal gridboxes (equator to pole)
     u::StepRangeLen{Float64,Base.TwicePrecision{Float64},Base.TwicePrecision{Float64},Int64} # grid before scale
-    x::Vec # grid
+    x::Vector{Float64} # grid
     dur::Int # duration of simulation in years
     nt::Int # number of timesteps per year (limited by numerical stability)
     dt::Float64 # timestep
-    t::Vec # time vector in a year
+    t::Vector{Float64} # time vector in a year
     T::StepRangeLen{Float64,Base.TwicePrecision{Float64},Base.TwicePrecision{Float64},Int64} # full time series
     winter::@NamedTuple{t::Float64, inx::Int}
     summer::@NamedTuple{t::Float64, inx::Int}
@@ -517,7 +515,7 @@ end # function (forcing::Forcing{true})
 
 # Spectrum for WIM
 """
-    Spectrum(freq::Vec, density::Vec)
+    Spectrum(freq::Vector, density::Vector)
 
 Represents a wave energy spectrum for the wave-ice interaction model ([`WIModel`](@ref)).
 
@@ -526,9 +524,9 @@ must be vectors of the same length. The wave periods are computed as `2π ./ fre
 in the `period` field.
 
 # Fields
-- `freq::Vec`: angular frequencies (rad s⁻¹)
-- `period::Vec`: wave periods (s), derived as `2π ./ freq`
-- `density::Vec`: spectral energy density at each frequency
+- `freq::Vector{Float64}`: angular frequencies (rad s⁻¹)
+- `period::Vector{Float64}`: wave periods (s), derived as `2π ./ freq`
+- `density::Vector{Float64}`: spectral energy density at each frequency
 
 See also [`bretschneider`](@ref) and [`monochromatic`](@ref) for convenience constructors.
 
@@ -539,12 +537,12 @@ Spectrum([0.5, 1.0, 1.5], [12.566370614359172, 6.283185307179586, 4.188790204786
 ```
 """
 struct Spectrum
-    freq::Vec
-    period::Vec
-    density::Vec
+    freq::Vector{Float64}
+    period::Vector{Float64}
+    density::Vector{Float64}
 end # struct Spectrum
 
-Spectrum(freq::Vec, density::Vec) = length(freq) == length(density) ?
+Spectrum(freq::Vector, density::Vector) = length(freq) == length(density) ?
     Spectrum(freq, 2pi ./ freq, density) :
     throw(ArgumentError("Frequency and density vectors must be of the same length."))
 
@@ -561,7 +559,7 @@ function Base.show(io::IO, ::MIME"text/plain", S::Spectrum)::Nothing
 end # function Base.show
 
 """
-    bretschneider(Hs::Float64, Tp::Float64, freq::Vec=collect(range(2π/23.8, 2π/2.5; step=7.5e-2))) -> Spectrum
+    bretschneider(Hs::Float64, Tp::Float64, freq::Vector=collect(range(2π/23.8, 2π/2.5; step=7.5e-2))) -> Spectrum
 
 Construct a Bretschneider wave [`Spectrum`](@ref) with significant wave height `Hs` (m) and
 peak period `Tp` (s), evaluated at the angular frequencies `freq` (rad s⁻¹).
@@ -579,14 +577,14 @@ julia> length(S.freq)
 ```
 """
 function bretschneider(
-    Hs::Float64, Tp::Float64, freq::Vec=collect(range(2pi/23.8, 2pi/2.5; step=7.5e-2))
+    Hs::Float64, Tp::Float64, freq::Vector=collect(range(2pi/23.8, 2pi/2.5; step=7.5e-2))
 )::Spectrum
     T = 2pi ./ freq
     return Spectrum(freq, @. 1.25 * Hs^2 * T^5 / (8pi * Tp^4) * exp(-1.25(T/Tp)^4))
 end # function bretschneider
 
 """
-    monochromatic(Hs::Float64, Tp::Float64, freq::Vec=collect(range(2π/(Tp+0.1), 2π/(Tp-0.1); step=1e-3)); eps::Float64=1e-6) -> Spectrum
+    monochromatic(Hs::Float64, Tp::Float64, freq::Vector=collect(range(2π/(Tp+0.1), 2π/(Tp-0.1); step=1e-3)); eps::Float64=1e-6) -> Spectrum
 
 Construct an approximately monochromatic wave [`Spectrum`](@ref) with significant wave
 height `Hs` (m) and peak period `Tp` (s).
@@ -604,7 +602,7 @@ true
 ```
 """
 monochromatic(
-    Hs::Float64, Tp::Float64, freq::Vec=collect(range(2pi/(Tp+0.1), 2pi/(Tp-0.1); step=1e-3));
+    Hs::Float64, Tp::Float64, freq::Vector=collect(range(2pi/(Tp+0.1), 2pi/(Tp-0.1); step=1e-3));
     eps::Float64=1e-6
 )::Spectrum = Spectrum(freq, @. Hs^2 / 16 * exp(-(freq - 2pi/Tp)^2 / 2eps) / sqrt(2pi * eps))
 
@@ -618,15 +616,15 @@ climate forcing is variable. `V` is `true` for variable forcing.
 # Fields
 - `model::AbstractModel`: model instance, including its component settings
 - `spacetime::SpaceTime{F}`: space and time on which solutions are defined
-- `ts::Vec`: time vector for stored solutions
+- `ts::Vector{Float64}`: time vector for stored solutions
 - `forcing::Forcing{V}`: climate forcing
 - `parameters::Collection`: model parameters
-- `initconds::Collection{Vec}`: initial conditions
+- `initconds::Collection{<:Vector}`: initial conditions
 - `solver::AbstractSolver`: the [`AbstractSolver`](@ref) instance that advanced the
     solution, including its numerical settings; a [`DiffSolver`](@ref) if the solution is a
     difference between two solutions obtained with different solvers
 - `lastonly::Bool`: whether to store solutions for each time step only for the last year
-- `raw::Collection{Vector{Vec}}`: solutions for each time step
+- `raw::Collection{Vector{Vector{Float64}}}`: solutions for each time step
 - `annual::@NamedTuple{winter::..., summer::..., avg::...}`: seasonal peak and annual
     average solution storage for each year
 
@@ -638,35 +636,37 @@ the annual average temperature for year `y::Int`.
 struct Solutions{F,V}
     model::AbstractModel # model used to obtain solution
     spacetime::SpaceTime{F} # space and time which solutions are defined on
-    ts::Vec # time vector for stored solution
+    ts::Vector{Float64} # time vector for stored solution
     forcing::Forcing{V} # climate forcing
     parameters::Collection # model parameters
-    initconds::Collection{Vec} # initial conditions
+    initconds::Collection{<:Vector} # initial conditions
     solver::AbstractSolver # solver used to advance solution
     lastonly::Bool # store only last year of solution
-    raw::Collection{Vector{Vec}} # solution storage
+    raw::Collection{Vector{Vector{Float64}}} # solution storage
     annual::@NamedTuple{
-        winter::Collection{Vector{Vec}}, summer::Collection{Vector{Vec}}, avg::Collection{Vector{Vec}}
+        winter::Collection{Vector{Vector{Float64}}},
+        summer::Collection{Vector{Vector{Float64}}},
+        avg::Collection{Vector{Vector{Float64}}}
     } # seasonal peak and annual avg
     spectrum_ref::Ref{Spectrum} # spectrum used for WIModel, if applicable
 
     function Solutions(
-        model::AbstractModel, st::SpaceTime{F}, forcing::Forcing{V}, par::Collection, init::Collection{Vec},
+        model::AbstractModel, st::SpaceTime{F}, forcing::Forcing{V}, par::Collection, init::Collection{<:Vector},
         vars::Set{Symbol}, lastonly::Bool=true; solver::AbstractSolver
     ) where {F, V} # Solutions
         if lastonly
             dur_store = 1
-            ts::Vec = st.dur-1 + st.dt/2 : st.dt : st.dur - st.dt/2
+            ts::Vector{Float64} = st.dur-1 + st.dt/2 : st.dt : st.dur - st.dt/2
         else # !lastonly
             dur_store = st.dur
             ts = st.dt/2 : st.dt : st.dur - st.dt/2
         end # if lastonly, else
         # construct raw solution storage
-        solraw = Collection{Vector{Vec}}()
-        foreach(var -> (solraw[var] = Vector{Vec}(undef, length(ts))), vars)
+        solraw = Collection{Vector{Vector{Float64}}}()
+        foreach(var -> (solraw[var] = Vector{Vector{Float64}}(undef, length(ts))), vars)
         # construct seasonal solution storage template
-        seasonaltemp = Collection{Vector{Vec}}()
-        foreach(var -> (seasonaltemp[var] = Vector{Vec}(undef, st.dur)), vars)
+        seasonaltemp = Collection{Vector{Vector{Float64}}}()
+        foreach(var -> (seasonaltemp[var] = Vector{Vector{Float64}}(undef, st.dur)), vars)
         return new{F,V}(
             model,
             st, # spacetime
@@ -941,7 +941,7 @@ mutable struct EBMProblem{T<:AbstractFloat}
     st::SpaceTime
     forcing::Forcing
     parameters::Collection{T}
-    initconds::Collection{Vec}
+    initconds::Collection{Vector{T}}
     spectrum::Union{Spectrum,Nothing}
 
     function EBMProblem{FT}(
@@ -1091,9 +1091,9 @@ end # function Base.show
     end # function get_diffop
 ) # @persistent
 
-function annual_mean(annusol::Solutions)::Collection{Vec}
+function annual_mean(annusol::Solutions) # -> Collection{<:Vector}
     # calculate annual mean for each variable except temperatures
-    means = Collection{Vec}()
+    means = Collection{Vector{Float64}}()
     for var in propertynames(annusol.raw)
         vecvec = annusol.raw[var]
         @boundscheck length(vecvec) == annusol.spacetime.nt ||
@@ -1125,7 +1125,7 @@ julia> annual_mean(forcing, st, 24)
 annual_mean(forcing::Forcing, st::SpaceTime, year::Int)::Float64 = Stats.mean(forcing.(year-1 .+ st.t))
 
 function savesol!(
-    sols::Solutions{F,C}, annusol::Solutions{F,C}, vars::Collection{Vec}, tinx::Int
+    sols::Solutions{F,C}, annusol::Solutions{F,C}, vars::Collection{<:Vector}, tinx::Int
 )::Solutions{F,C} where {F, C}
     varscp = deepcopy(vars) # avoid reference issues
     year = ceil(Int, sols.spacetime.T[tinx])
@@ -1151,7 +1151,7 @@ function savesol!(
 end # function savesol!
 
 """
-    hemispheric_mean(vec::Vec, x::Vec) -> Float64
+    hemispheric_mean(vec::Vector, x::Vector) -> Float64
 
 Calculate the hemispheric mean value of `vec` defined on grid `x = sin(latitude)` by
 discretised integration using the Simpson's rule.
@@ -1178,7 +1178,7 @@ function hemispheric_mean(vec::Vector, x::Vector) # -> Number
 end # function hemispheric_mean
 
 """
-    ice_area(phi::Vec, x::Vec) -> Float64
+    ice_area(phi::AbstractVector, x::Vector) -> Float64
 
 Calculate the area covered by sea ice, in km², from the sea ice concentration `phi` defined
 on grid `x = sin(latitude)` by discretised integration using the Simpson's rule.
@@ -1228,9 +1228,10 @@ function step! end
 function initialise end
 
 function create_storages(
-    model::AbstractModel, solvars::Set{Symbol}, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{Vec};
+    model::AbstractModel, solvars::Set{Symbol}, st::SpaceTime, forcing::Forcing,
+    par::Collection, init::Collection{<:Vector};
     solver::AbstractSolver, lastonly::Bool
-) # -> Tuple{Collection{Vec},Solutions{F,C},Solutions{F,C}}
+) # -> Tuple{Collection{<:Vector},Solutions{F,C},Solutions{F,C}}
     vars = deepcopy(init)
     sols = Solutions(model, st, forcing, par, init, solvars, lastonly; solver)
     annusol = Solutions(model, st, forcing, par, init, solvars, true; solver) # for calculating annual means
@@ -1238,8 +1239,8 @@ function create_storages(
 end # function create_storages
 
 """
-    integrate(model::Union{MIZModel,ClassicModel}, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{Vec}; solver::AbstractSolver=ActiveSetSolver(), lastonly::Bool=true, updatefreq::Float64=1.0) -> Solutions{F,C}
-    integrate(model::WIModel, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{Vec}; solver::AbstractSolver=ActiveSetSolver(), lastonly::Bool=true, updatefreq::Float64=1.0, spectrum::Spectrum) -> Solutions{F,C}
+    integrate(model::Union{MIZModel,ClassicModel}, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{<:Vector}; solver::AbstractSolver=ActiveSetSolver(), lastonly::Bool=true, updatefreq::Float64=1.0) -> Solutions{F,C}
+    integrate(model::WIModel, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{<:Vector}; solver::AbstractSolver=ActiveSetSolver(), lastonly::Bool=true, updatefreq::Float64=1.0, spectrum::Spectrum) -> Solutions{F,C}
 
 Integrate the specified model over the given `SpaceTime` with climate `Forcing`, model
 parameters `par`, and initial conditions `init`. Results and inputs are stored in a
@@ -1257,7 +1258,7 @@ frequency `updatefreq`. If `updatefreq` is `Inf`, no progress bar is shown.
 Refer to the documentation of the module `EnergyBalanceModel` for an example.
 """
 function integrate(
-    model::M, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{Vec};
+    model::M, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{<:Vector};
     lastonly::Bool=true, updatefreq::Real=1.0, solver::AbstractSolver=ActiveSetSolver(), kwargs...
 ) where M<:Union{ClassicModel,MIZModel,WIModel} # -> Solutions{F,C}
     # initialise for WIModel

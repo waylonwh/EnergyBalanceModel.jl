@@ -7,11 +7,11 @@ import NonlinearSolve as NlinSol
 
 @persistent(
     cg_tau::Float64, dt_tau::Float64, dc::Float64, kappa::Matrix{Float64},
-    S::Matrix{Float64}, M::Float64, aw::Vec, kLf::Float64,
+    S::Matrix{Float64}, M::Float64, aw::Vector{Float64}, kLf::Float64,
     id::UInt = UInt(0),
     @inline function get_statics(st::SpaceTime, par::Collection)::@NamedTuple{
         cg_tau::Float64, dt_tau::Float64, dc::Float64, kappa::Matrix{Float64},
-        S::Matrix{Float64}, M::Float64, aw::Vec, kLf::Float64
+        S::Matrix{Float64}, M::Float64, aw::Vector{Float64}, kLf::Float64
     }
         if id != hash((st, par)) # recompute only if st or par changed
             # Difinitions for implicit scheme for Tg
@@ -100,9 +100,9 @@ function solveT(
 end # function solveT
 
 function Infrastructure.initialise(
-    model::ClassicModel, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{Vec};
+    model::ClassicModel, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{<:Vector};
     solver::AbstractSolver, lastonly::Bool, _...
-) # -> Tuple{Collection{Vec},Solutions,Solutions}
+) # -> Tuple{Collection{<:Vector},Solutions,Solutions}
     if solver isa GhostLayerSolver
         par.cg = solver.cg
         par.tau = solver.tau
@@ -165,9 +165,9 @@ function step_temperature!(
 end # function specialised_step!
 
 function Infrastructure.step!(
-    ::ClassicModel, t::Float64, f::Float64, vars::Collection{Vec}, st::SpaceTime, par::Collection;
+    ::ClassicModel, t::Float64, f::Float64, vars::Collection{<:Vector}, st::SpaceTime, par::Collection;
     solver::AbstractSolver, _...
-)::Collection{Vec}
+) # -> Collection{<:Vector}
     # get static variables
     stat = get_statics(st, par)
     # get time index

@@ -207,13 +207,13 @@ function grid_length(st::SpaceTime{F}, i::Int)::Float64 where F
     return dtheta / (pi/2) * 1e7
 end # function grid_length
 
-updateD!(newD::Float64, xi::Int, vars::Collection{Vec}, l::Float64=1.0, L::Float64=1.0) = # -> Number
+updateD!(newD::Float64, xi::Int, vars::Collection{<:Vector}, l::Float64=1.0, L::Float64=1.0) = # -> Number
     vars.D[xi] = (l*newD + (L-l)*vars.D[xi]) / L # weighted average based on fracture distance
 
 function Infrastructure.initialise(
-    model::WIModel, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{Vec};
+    model::WIModel, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{<:Vector};
     solver::AbstractSolver, lastonly::Bool=true, spectrum::Spectrum
-) # -> Tuple{Collection{Vec}, Solutions{F,V}, Solutions{F,V}}
+) # -> Tuple{Collection{<:Vector}, Solutions{F,V}, Solutions{F,V}}
     vars, sols, annusol = MIZEBM._initialise(model, st, forcing, par, init; solver, lastonly)
     sols.spectrum_ref[] = deepcopy(spectrum) # store spectrum in sols for later reference
     annusol.spectrum_ref[] = deepcopy(spectrum)
@@ -222,9 +222,9 @@ function Infrastructure.initialise(
 end # function Infrastructure.initialise
 
 function Infrastructure.step!(
-    wimodel::WIModel, t::Float64, f::Float64, vars::Collection{Vec}, st::SpaceTime, par::Collection;
+    wimodel::WIModel, t::Float64, f::Float64, vars::Collection{<:Vector}, st::SpaceTime, par::Collection;
     solver::AbstractSolver, spectrum::Spectrum
-)::Collection{Vec}
+) # -> Collection{<:Vector}
     breakup = falses(st.nx) # track which cells are breaking
     vars.Hs = fill(wave_height(spectrum), st.nx) # !
     edgeinx = findfirst(>(0), vars.h)

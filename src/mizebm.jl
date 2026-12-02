@@ -11,9 +11,9 @@ struct Ice <: Surface end
 struct Water <: Surface end
 
 # solar radiation absorbed on ice and water
-solar(x::Vec, t::Float64, ::Ice, par::Collection)::Vec =
+solar(x::Vector, t::Float64, ::Ice, par::Collection) = # -> Vector
     @. par.ai * (par.S0 - par.S1 * x * cos(2pi * t) - par.S2 * x^2)
-solar(x::Vec, t::Float64, ::Water, par::Collection)::Vec =
+solar(x::Vector, t::Float64, ::Water, par::Collection) = # -> Vector
     @. (par.a0 - par.a2 * x^2) * (par.S0 - par.S1 * x * cos(2pi * t) - par.S2 * x^2)
 
 # phi-weighted average
@@ -30,14 +30,14 @@ olr(Ti::Vector, Tw::Vector, phi::Vector, ::Water, par::Collection) =
     toaolr(Ti, Tw, phi, par) .- phi .* olrDelta(Ti, Tw, par)
 
 # temperatures
-water_temp(Ew::Vec, par::Collection)::Vec = @. par.Tm + Ew / par.cw
+water_temp(Ew::Vector, par::Collection) = @. par.Tm + Ew / par.cw # -> Vector
 ice_temp(T0::Vector, par::Collection) = min.(T0, par.Tm) # -> Vector
 
 # ghost layer scheme
 function stepTg!(
     t::Real, Tg::Vector, h::Vector, T0::Vector, Tw::Vector, phi::Vector, f::Real,
     st::SpaceTime, par::Collection, cg::Real, tau::Real
-)::Vec
+) # -> Vector
     frez = @. (T0<par.Tm) & (h>0)
     watr = .~frez
     diagphi = SA.spdiagm(phi)
@@ -88,9 +88,10 @@ function T0eq(
 end # function T0eq
 
 function solveT0(
-    ::NonlinearSolver, guess::Vec, x::Vector, t::Real, h::Vector, Tw::Vector, phi::Vector,
-    diffop::AbstractMatrix, f::Real, par::Collection; abstol::AbstractFloat=1e-10
-)::Vec
+    ::NonlinearSolver, guess::Vector, x::Vector, t::Real, h::Vector, Tw::Vector,
+    phi::Vector, diffop::AbstractMatrix, f::Real, par::Collection;
+    abstol::AbstractFloat=1e-10
+) # -> Vector
     hp = replace(h, 0.0=>par.hmin) # avoid division by zero where there is no ice
     init = replace(guess, NaN=>par.Tm) # NaNs cannot be used as an initial guess
     prob = NlinSol.NonlinearProblem{false}(
@@ -162,10 +163,10 @@ function solveT0(
 end # function solveT0
 
 # lateral melt rate
-wlat(Tw::Vec, par::Collection)::Vec = @. par.m1 * (Tw - par.Tm)^par.m2
+wlat(Tw::Vector, par::Collection) = @. par.m1 * (Tw - par.Tm)^par.m2 # -> Vector
 
 # concentration
-function concentration(Ei::Vec, h::Vec, par::Collection)::Vec
+function concentration(Ei::Vector, h::Vector, par::Collection) # -> Vector
     phi = @. -Ei / (par.Lf * h)
     zeroref!(phi, h)
     replace!(p -> p>1.0 ? 1.0 : p, phi) # correct concentration
@@ -173,14 +174,14 @@ function concentration(Ei::Vec, h::Vec, par::Collection)::Vec
 end # function concentration
 
 # floe number
-function num(D::Vec, phi::Vec, par::Collection)::Vec
+function num(D::Vector, phi::Vector, par::Collection) # -> Vector
     n = @. phi / (par.alpha * D^2)
     zeroref!(n, D)
     return n
 end # function num
 
 # lead region area
-function area_lead(D::Vec, phi::Vec, n::Vec, par::Collection)::Vec
+function area_lead(D::Vector, phi::Vector, n::Vector, par::Collection) # -> Vector
     ring = @. par.alpha * n * ((D + 2par.rl)^2 - D^2)
     return min.(ring, 1 .- phi)
 end # function area_lead
@@ -200,7 +201,7 @@ vert_flux(
     solar(st.x, t, surface, par) .+ olr(Ti, Tw, phi, surface, par) .+
     par.D * get_diffop(st) * weighted_avg(Ti, Tw, phi) .+ par.Fb .+ f
 
-function lat_flux(h::Vec, D::Vec, Tw::Vec, phi::Vec, par::Collection)::Vec
+function lat_flux(h::Vector, D::Vector, Tw::Vector, phi::Vector, par::Collection) # -> Vector
     Flat = @. phi * h * par.Lf * $(wlat(Tw, par)) * pi / (par.alpha*D)
     zeroref!(Flat, D)
     return Flat
@@ -208,7 +209,7 @@ end # function lat_flux
 
 bot_flux(Tw::Vector, par::Collection) = par.rhow * par.cp * par.ch * par.u0 * (Tw .- par.Tm)
 
-function redistributeE(rEi::Vec, rEw::Vec)::NTuple{4,Vec}
+function redistributeE(rEi::Vector, rEw::Vector) # -> NTuple{4,Vector}
     cEi = clamp.(rEi, -Inf, 0)
     cEw = clamp.(rEw, 0, Inf)
     psiEidt = rEi .- cEi # +
@@ -219,16 +220,17 @@ function redistributeE(rEi::Vec, rEw::Vec)::NTuple{4,Vec}
 end # function redistributeE
 
 # redistribution functions
-function split_psiEw(psiEw::Vec, phi::Vec, Al::Vec)::Tuple{Vec,Vec}
+function split_psiEw(psiEw::Vector, phi::Vector, Al::Vector) # -> Tuple{Vector,Vector}
     Ql = @. Al / (1-phi) * psiEw
     condset!(Ql, 0.0, isone, phi) # fix rounding errors
     Qp = psiEw - Ql
     return (Ql, Qp)
 end # function split_psiEw
 
-dphip(Qp::Vec, par::Collection)::Vec = @. -Qp / (par.Lf * par.hmin) # change rate of φ due to pancakes
+dphip(Qp::Vector, par::Collection) = # -> Vector
+    @. -Qp / (par.Lf * par.hmin) # change rate of φ due to pancakes
 
-function average(f::Vec, fn::Float64, n::Vec, dn::Vec)::Vec
+function average(f::Vector, fn::Float64, n::Vector, dn::Vector) # -> Vector
     total = n .+ dn
     avgd = @. (n*f + dn*fn) / total
     zeroref!(avgd, total)
@@ -237,10 +239,14 @@ function average(f::Vec, fn::Float64, n::Vec, dn::Vec)::Vec
 end # function average
 
 # differential equations
-Ei_t(phi::Vec, Fvi::Vec, Flat::Vec, Fbot::Vec)::Vec = @. phi * Fvi + Flat + phi * Fbot
-Ew_t(phi::Vec, Fvw::Vec, Flat::Vec, Fbot::Vec)::Vec = @. (1-phi)Fvw - Flat - phi * Fbot
-h_t(Fvi::Vec, Fbot::Vec, par::Collection)::Vec = -1/par.Lf * (Fvi + Fbot)
-function D_t(h::Vec, D::Vec, Ti::Vec, Tw::Vec, phi::Vec, Ql::Vec, par::Collection; breakup::BitArray)::Vec
+Ei_t(phi::Vector, Fvi::Vector, Flat::Vector, Fbot::Vector) = @. phi * Fvi + Flat + phi * Fbot # -> Vector
+Ew_t(phi::Vector, Fvw::Vector, Flat::Vector, Fbot::Vector) = @. (1-phi)Fvw - Flat - phi * Fbot # -> Vector
+h_t(Fvi::Vector, Fbot::Vector, par::Collection) = -1/par.Lf * (Fvi + Fbot) # -> Vector
+
+function D_t(
+    h::Vector, D::Vector, Ti::Vector, Tw::Vector, phi::Vector, Ql::Vector, par::Collection;
+    breakup::BitArray
+) # -> Vector
     lat_melt = -pi / 2par.alpha * wlat(Tw, par)
     lat_grow = @. -D / (2 * par.Lf * h * phi) * Ql
     weld = @. par.kappa * par.alpha / 4 * phi * D^3
@@ -250,7 +256,7 @@ function D_t(h::Vec, D::Vec, Ti::Vec, Tw::Vec, phi::Vec, Ql::Vec, par::Collectio
     return @. lat_melt + lat_grow + weld
 end # function D_t
 
-forward_euler(var::Vec, grad::Vec, dt::Float64)::Vec = @. var + grad*dt
+forward_euler(var::Vector, grad::Vector, dt::Float64) = @. var + grad*dt # -> Vector
 
 function step_temperature!(
     solver::GhostLayerSolver, vars::Collection{<:Vector}, t::Real, st::SpaceTime, f::Real,
@@ -292,9 +298,9 @@ end # function step_temperature!
 
 # common template of initialise function for MIZModel and WIModel
 function _initialise(
-    model::Union{MIZModel,WIModel}, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{Vec};
+    model::Union{MIZModel,WIModel}, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{<:Vector};
     solver::AbstractSolver, lastonly::Bool
-) # -> Tuple{Collection{Vec}, Solutions{F,V}, Solutions{F,V}}
+) # -> Tuple{Collection{<:Vector}, Solutions{F,V}, Solutions{F,V}}
     # create storages
     solvars = Set{Symbol}((:Ei, :Ew, :D, :h, :E, :Ti, :Tw, :T, :phi, :n))
     model isa WIModel && push!(solvars, :Hs) # add wave height for WIModel
@@ -313,15 +319,15 @@ function _initialise(
 end # function _initialise
 
 Infrastructure.initialise(
-    model::MIZModel, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{Vec};
+    model::MIZModel, st::SpaceTime, forcing::Forcing, par::Collection, init::Collection{<:Vector};
     solver::AbstractSolver, lastonly::Bool, _...
 ) = _initialise(model, st, forcing, par, init; solver, lastonly)
-    # -> Tuple{Collection{Vec}, Solutions{F,V}, Solutions{F,V}}
+    # -> Tuple{Collection{<:Vector}, Solutions{F,V}, Solutions{F,V}}
 
 function Infrastructure.step!(
-    ::MIZModel, t::Float64, f::Float64, vars::Collection{Vec}, st::SpaceTime, par::Collection;
+    ::MIZModel, t::Float64, f::Float64, vars::Collection{<:Vector}, st::SpaceTime, par::Collection;
     solver::AbstractSolver, breakup::BitArray=falses(st.nx), _...
-)::Collection{Vec}
+) # -> Collection{<:Vector}
     # prepare for the step
     vars.n = num(vars.D, vars.phi, par) # refresh in case D was changed by wave breakup
     sanTi = replace(vars.Ti, NaN=>par.Tm) # eliminate NaNs for calculations
